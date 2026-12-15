@@ -269,6 +269,17 @@ describe('R8 transport codes (ADR 0069 decision 4)', () => {
     expect(r.code).toBe(want);
     expect(r.userText).toBe(userTextFor(want, ctx));
   });
+
+  // R6 rejects with login_required when `databricks auth token` fails (an expired refresh
+  // token), and R8 with token_unusable when the token is not usable. Both need a new sign-in.
+  it.each(['login_required', 'token_unusable'])(
+    '[G-14] %s is AUTH_EXPIRED with the Sign in action, not GENIE_FAILED',
+    (code) => {
+      const r = classifyTransportCode(code, ctx);
+      expect(r.code).toBe('AUTH_EXPIRED');
+      expect(r.actions).toEqual(['sign_in']);
+    },
+  );
 });
 
 describe('G-15a: the busy text is CONVERSATION_BUSY in every source', () => {
