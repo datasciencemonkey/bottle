@@ -245,15 +245,11 @@ impl<F: Fs + Send + Sync, E: Env + Send + Sync, P: Process + Send + Sync> CliRun
                 reason: "cli_command_refused",
             });
         }
-        self.ensure_verified()?;
         let ProcOutput {
             code,
             mut stdout,
             mut stderr,
-        } = self
-            .read()
-            .run_cancellable(args, timeout, cancel)
-            .map_err(|e| unavailable(&e))?;
+        } = self.with_current_cli(|cli| cli.run_cancellable(args, timeout, cancel))?;
         stdout.fill(0);
         stderr.fill(0);
         compiler_fence(Ordering::SeqCst);
@@ -274,9 +270,29 @@ impl<F: Fs + Send + Sync, E: Env + Send + Sync, P: Process + Send + Sync>
     /// Run the verified CLI (the launch check runs first if no CLI is verified yet), with the
     /// clean env (W-09) and [`CLI_TIMEOUT`].
     fn run_verified(&self, args: &[&str]) -> CoreResult<ProcOutput> {
-        self.ensure_verified()?;
         // `run` re-checks that the verified CLI is still in a safe place (W-02b).
-        self.read().run(args).map_err(|e| unavailable(&e))
+        self.with_current_cli(|cli| cli.run(args))
+    }
+
+    /// Run `f` on the verified CLI. If the verified binary is gone, run the launch check once
+    /// more and try again. `brew upgrade` deletes the old `Cellar/databricks/<version>` folder
+    /// that the launch check stored as the canonical path; without this, every CLI call
+    /// (and so every Genie question) fails with `cli_missing` until Bottle restarts.
+    fn with_current_cli<T>(
+        &self,
+        f: impl Fn(&::cli_runner::CliRunner<F, E, P>) -> Result<T, CliError>,
+    ) -> CoreResult<T> {
+        self.ensure_verified()?;
+        let first = f(&self.read());
+        match first {
+            Err(CliError::Missing) => {
+                self.write()
+                    .launch_check(None)
+                    .map_err(|e| unavailable(&e))?;
+                f(&self.read()).map_err(|e| unavailable(&e))
+            }
+            other => other.map_err(|e| unavailable(&e)),
+        }
     }
 
     /// Run the launch check if no CLI is verified yet.
