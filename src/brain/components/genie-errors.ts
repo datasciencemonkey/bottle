@@ -189,6 +189,10 @@ export const GL5_MATRIX: readonly Gl5Row[] = [
 const TRANSPORT_CODES: Readonly<Record<string, BackendErrorCode>> = {
   genie_one_off: 'GENIE_ONE_OFF',
   auth_expired: 'AUTH_EXPIRED',
+  // R6: `databricks auth token` failed (for example an expired refresh token). R8: the token
+  // was not usable. Both need a new sign-in, so the card shows Sign in, not a Genie failure.
+  login_required: 'AUTH_EXPIRED',
+  token_unusable: 'AUTH_EXPIRED',
   rate_limited: 'RATE_LIMITED',
   non_json_reply: 'PROXY_PAGE',
   redirect_refused: 'PROXY_PAGE',
